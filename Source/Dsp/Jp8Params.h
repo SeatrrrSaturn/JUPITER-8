@@ -132,10 +132,10 @@ namespace jp8
         int   vco1Range = 1;
         int   vco1Wave = W1_SAW;
 
-        // VCO-2 (VR7 RANGE, S6 LOW FREQ, S7 SYNC, VR8 FINE, S8 WAVE FORM)
-        int   vco2Range = 1;
+        // VCO-2 (VR7 RANGE continuous: 0=16', 1/3=8', 2/3=4', 1=2'; S6 LOW FREQ, S7 SYNC, VR8 FINE, S8 WAVE FORM)
+        float vco2Range = 1.0f / 3.0f;   // normalized continuous semitone range -12..+24 st
         bool  vco2LowFreq = false;
-        float vco2Fine = 0.0f;       // -50..+50 cents
+        float vco2Fine = 0.0f;       // -100..+100 cents (1 semitone)
         bool  vco2Sync = false;
         int   vco2Wave = W2_SAW;
 

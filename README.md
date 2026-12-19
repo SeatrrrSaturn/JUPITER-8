@@ -13,7 +13,7 @@ Designed and developed by **Seater Saturn**.
 - Dual IR3R01-style ADSR envelopes, LFO with delay, HPF, VCA, source mix, cross mod, sync, PWM
 - Assign modes: SOLO, UNISON, POLY-1, POLY-2; key hold and portamento
 - Arpeggiator with 4 range caps and 4 modes (UP, DOWN, U/D, RND)
-- 64 factory patches across banks A-H, including SUPER SAW, SUPER SAW PAD, JUMP LEAD, REESE BASS and more
+- 64 original Roland Jupiter-8 factory patches (banks 1-8, 11-88), with names and control positions from the Factory Patch Sheets
 - Flat, non-skeuomorphic Jupiter-8 style editor (1960 x 780, resizable) with original arpeggio keycap colour sequence (yellow to dark wine, state via internal LEDs)
 - On-screen keyboard lights from the MIDI input: brightness follows ENV-2 level and colour hue is driven by the LFO
 - Full parameter state / patch persistence via VST3 state

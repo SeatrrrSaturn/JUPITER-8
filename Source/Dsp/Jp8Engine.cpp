@@ -142,7 +142,8 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
 
     float base = curNote + pitchBendSemi + p.masterTune * 0.01f;
     float semi1 = base + kRangeSemi[p.vco1Range] + pm1 + (detune1 + drift1) * 0.01f;
-    float semi2 = base + kRangeSemi[p.vco2Range] + (p.vco2LowFreq ? -36.0f : 0.0f)
+    float vco2CoarseSemi = p.vco2Range * 36.0f - 12.0f; // 16'=-12 .. 2'=+24 semitones
+    float semi2 = base + vco2CoarseSemi + (p.vco2LowFreq ? -36.0f : 0.0f)
                 + p.vco2Fine * 0.01f + pm2 + (detune2 + drift2) * 0.01f;
 
     // CROSS MOD: VCO-2 waveform frequency-modulates VCO-1 (through the expo converter)

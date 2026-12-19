@@ -103,12 +103,9 @@ APVTS::ParameterLayout Jp8Processor::createLayout()
         static const char* const ch[] = { "TRI", "SAW", "PULSE", "SQUARE" };
         add (cP (ids::vco1Wave, "VCO-1 Waveform", ch, 4, 1));
     }
-    {
-        static const char* const ch[] = { "16'", "8'", "4'", "2'" };
-        add (cP (ids::vco2Range, "VCO-2 Range", ch, 4, 1));
-    }
+    add (fP (ids::vco2Range, "VCO-2 Range", 0.0f, 1.0f, 1.0f / 3.0f));
     add (bP (ids::vco2LowFreq, "VCO-2 Low Freq", false));
-    add (fP (ids::vco2Fine, "VCO-2 Fine Tune", -50.0f, 50.0f, 0.0f));
+    add (fP (ids::vco2Fine, "VCO-2 Fine Tune", -100.0f, 100.0f, 0.0f));
     add (bP (ids::vco2Sync, "VCO Sync", false));
     {
         static const char* const ch[] = { "SINE", "SAW", "PULSE", "NOISE" };
@@ -181,7 +178,7 @@ Params Jp8Processor::readParams() const
 
     p.vco1Range = I (ids::vco1Range);
     p.vco1Wave = I (ids::vco1Wave);
-    p.vco2Range = I (ids::vco2Range);
+    p.vco2Range = F (ids::vco2Range);
     p.vco2LowFreq = B (ids::vco2LowFreq);
     p.vco2Fine = F (ids::vco2Fine);
     p.vco2Sync = B (ids::vco2Sync);
@@ -242,7 +239,7 @@ void Jp8Processor::writeParams (const Params& p)
 
     S (ids::vco1Range, (float) p.vco1Range);
     S (ids::vco1Wave, (float) p.vco1Wave);
-    S (ids::vco2Range, (float) p.vco2Range);
+    S (ids::vco2Range, p.vco2Range);
     S (ids::vco2LowFreq, p.vco2LowFreq ? 1.0f : 0.0f);
     S (ids::vco2Fine, p.vco2Fine);
     S (ids::vco2Sync, p.vco2Sync ? 1.0f : 0.0f);
