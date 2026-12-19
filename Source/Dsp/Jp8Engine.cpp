@@ -151,8 +151,14 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
 
     float f1 = 8.1757989f * std::exp (semi1 * (0.69314718f / 12.0f)); // 2^(semi/12)
     float f2 = 8.1757989f * std::exp (semi2 * (0.69314718f / 12.0f));
-    float dt1 = clampf (f1 / sr, 0.0f, 0.45f);
-    float dt2 = clampf (f2 / sr, 0.0f, 0.45f);
+    // 3046 saw-core integrators: C6A/C4A = 1000p/1n and C23A/C21A = 1000p/1n.
+    // The 10p (C7A/C24A) + 15p (C8A/C25A) trims feed a small HF tracking term.
+    float dt1 = f1 / sr * comp::vcoCoreScale1;
+    float dt2 = f2 / sr * comp::vcoCoreScale2;
+    dt1 *= 1.0f + comp::vcoHfTrim1 * dt1;
+    dt2 *= 1.0f + comp::vcoHfTrim2 * dt2;
+    dt1 = clampf (dt1, 0.0f, 0.45f);
+    dt2 = clampf (dt2, 0.0f, 0.45f);
 
     // ---- VCO-2 (master; advances first for SYNC) ----
     ph2 += dt2;
@@ -229,10 +235,17 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
               + p.vcfKbd * 1.2f * ((curNote - 60.0f) / 12.0f)
               + vcfOffset;
     oct = clampf (oct, -1.0f, 11.5f);
-    float fc = 20.0f * std::exp (oct * 0.69314718f);
+    // Cutoff is anchored to the schematic RC pole: C47A..C49A = 2400 pF and
+    // R146A..R155A = 68 k give f_unit = 1/(2*pi*68k*2400p) = 975.3 Hz.
+    // The CV-to-OTA bias current multiplier is fc / f_unit.
+    float fc = mapCutoffHz (oct * 0.1f);
     float fcMax = 0.26f * sr;
     fc = clampf (fc, 12.0f, fcMax);
-    float g = 1.0f - std::exp (-kTwoPi * fc / sr);
+    const float ladderRc = comp::vcfR68 * comp::vcfC47;     // 163.2 us
+    const float biasRatio = fc / comp::vcfUnitHz ();        // OTA gm / Iabc ratio
+    float g = 1.0f - std::exp (-biasRatio / (ladderRc * sr));
+    // (equivalent to 1 - exp(-2*pi*fc/sr); kept in RC form so the 68k/2400p
+    //  values from the IR3109 sheet drive the coefficient directly)
 
     // IR3109 4 x OTA-C ladder. Resonance feedback always returns from the 4th
     // stage; the SLOPE switch taps the output at stage 4 (24 dB) or stage 2 (12 dB).
@@ -249,9 +262,10 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
         y *= 1.0f + 0.30f * k;                       // resonance bass compensation
     }
 
-    // ---- HPF: non-resonant 1-pole (TPT) ----
+    // ---- HPF: non-resonant 1-pole (TPT), VR10 / C42A timing ----
     if (p.hpfCutoff > 0.002f)
     {
+        // mapHpfHz: C42A = .022 uF with R130A 100 k -> VR10 10 k (72 Hz .. 723 Hz)
         float fh = mapHpfHz (p.hpfCutoff);
         float gh = std::tan (3.14159265f * std::min (fh, 0.45f * sr) / sr);
         float G = gh / (1.0f + gh);
@@ -262,7 +276,9 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
     }
 
     // ---- VCA: differential pair, ENV-2 amplitude + LFO modulation ----
-    float amp = p.vcaLevel * e2;
+    // TL458 28A/29A around TR25A/TR26A: R165A 100k feedback / R161A 100k input
+    // = 1.0 ; VR18A 47kB LEVEL is a linear-taper pot, so level maps linearly.
+    float amp = p.vcaLevel * e2 * comp::vcaRatio;
     float am = 1.0f + p.vcaLfoAmt * lfoV;
     if (am < 0.0f) am = 0.0f;
     amp *= am;
@@ -277,6 +293,8 @@ float Voice::renderSub (const Params& p, float lfoV, float pitchBendSemi, float 
 Engine::Engine()
 {
     for (auto& l : leds) l.store (0.0f);
+    for (auto& e : keyEnv) e.store (0.0f);
+    lfoMeter.store (0.0f);
     reset();
 }
 
@@ -319,6 +337,8 @@ void Engine::reset()
     std::memset (keyDown, 0, sizeof (keyDown));
     std::memset (active, 0, sizeof (active));
     monoStack.clear();
+    for (auto& e : keyEnv) e.store (0.0f);
+    lfoMeter.store (0.0f);
 
     lfoPhase = 0.0f; lfoOut = 0.0f; lfoRaw = 0.0f; lfoDelayT = 0.0f;
     lfoRandCur = 0.0f; lfoRandTarget = 0.0f;
@@ -804,5 +824,19 @@ void Engine::process (float* outL, float* outR, int numSamples)
         float lv = (vo.gate || vo.env2.active()) ? clampf (vo.env2.level, 0.0f, 1.0f) : 0.0f;
         leds[v].store (lv, std::memory_order_relaxed);
     }
+
+    // keyboard LED meter: ENV-2 level per sounding note (max over unison voices)
+    float ke[128] = {};
+    for (int v = 0; v < kNumVoices; ++v)
+    {
+        const Voice& vo = voices[v];
+        if (vo.note < 0 || vo.note >= 128) continue;
+        if (! vo.gate && ! vo.env2.active()) continue;
+        float lv = clampf (vo.env2.level, 0.0f, 1.0f);
+        if (lv > ke[vo.note]) ke[vo.note] = lv;
+    }
+    for (int n = 0; n < 128; ++n)
+        keyEnv[n].store (ke[n], std::memory_order_relaxed);
+    lfoMeter.store (clampf (lfoOut, -1.0f, 1.0f), std::memory_order_relaxed);
 }
 }

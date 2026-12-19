@@ -37,18 +37,20 @@ namespace
 
     // Clean, non-skeuomorphic panel typography: Segoe UI for controls,
     // Century Gothic for the brand / logo blocks.
+    // All engraving / label text is scaled up a little for readability.
+    constexpr float kTextScale = 1.28f;
     Font uiFont (float size, bool bold = false)
     {
-        return Font (FontOptions ("Segoe UI", size, bold ? Font::bold : Font::plain));
+        return Font (FontOptions ("Segoe UI", size * 1.18f, bold ? Font::bold : Font::plain));
     }
     Font brandFont (float size, bool bold = true)
     {
-        return Font (FontOptions ("Segoe UI", size, bold ? Font::bold : Font::plain)
+        return Font (FontOptions ("Segoe UI", size * kTextScale, bold ? Font::bold : Font::plain)
                          .withKerningFactor (0.045f));
     }
     Font displayFont (float size, bool bold = true)
     {
-        return Font (FontOptions ("Century Gothic", size, bold ? Font::bold : Font::plain)
+        return Font (FontOptions ("Century Gothic", size * 1.12f, bold ? Font::bold : Font::plain)
                          .withKerningFactor (0.10f));
     }
     Font logoFont (float size)
@@ -539,7 +541,7 @@ public:
     {
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
         const float round = 4.0f;
-        const float fs = jlimit (7.0f, 11.5f, r.getHeight() * 0.42f);
+        const float fs = jlimit (7.5f, 12.6f, r.getHeight() * 0.45f);
 
         // Fixed solid-colour keycap (Jupiter-8 style discrete buttons, no gradient).
         // State is shown only by the internal LED dot.
@@ -554,7 +556,7 @@ public:
         }
 
         drawText (g, text, r.getX(), r.getY(), r.getWidth(), r.getHeight(),
-                  brandFont (fs), darkText ? Colour (0xff17181a) : Colour (0xfff6f2e8));
+                  brandFont (fs / kTextScale), darkText ? Colour (0xff17181a) : Colour (0xfff6f2e8));
 
         // small round status LED in the upper-left corner (lights up when selected)
         {
@@ -756,10 +758,11 @@ private:
 };
 
 //==============================================================================
-class KeyboardComponent : public Component
+class KeyboardComponent : public Component, private Timer
 {
 public:
-    explicit KeyboardComponent (Jp8Processor& p) : proc (p) {}
+    explicit KeyboardComponent (Jp8Processor& p) : proc (p) { startTimerHz (60); }
+    ~KeyboardComponent() override { stopTimer(); }
 
     void paint (Graphics& g) override
     {
@@ -774,32 +777,44 @@ public:
         g.setColour (Colour (0xff060708));
         g.fillRect (keyX0 - 1.0f, keyY0 - 2.0f, keyW + 2.0f, keyH + 4.0f);
 
-        // white keys: solid flat ivory, solid flat press colour
+        // white keys: idle solid flat ivory; sounding key glows in the current LFO hue
         for (const auto& k : whites)
         {
-            const bool down = held.count (k.note) > 0;
+            const float e = keyEnvFor (k.note);
             const Rectangle<float> r = k.rect.reduced (0.45f, 0.0f);
-            g.setColour (down ? Colour (0xfff3b46d) : Colour (0xfff2efe6));
+            Colour col (0xfff2efe6);
+            if (e > 0.0015f)
+            {
+                const Colour lit = lfoColour (0.42f + 0.58f * e);
+                col = col.interpolatedWith (lit, jlimit (0.0f, 0.92f, e * 1.5f));
+            }
+            g.setColour (col);
             g.fillRect (r);
             g.setColour (Colour (0xff1b1c1e));
             g.drawRect (r, 1.0f);
             if (k.note % 12 == 0)
                 drawText (g, "C" + String (k.note / 12 - 1), r.getX(), r.getBottom() - 16.0f, r.getWidth(), 11.0f,
-                          uiFont (7.2f, true), Colour (0xff8b8d90));
+                          uiFont (7.2f, true), e > 0.55f ? Colour (0xaa161616) : Colour (0xff8b8d90));
         }
 
-        // black keys: solid flat black, solid flat press colour
+        // black keys: idle solid flat black; sounding key glows in the current LFO hue
         for (const auto& k : blacks)
         {
-            const bool down = held.count (k.note) > 0;
+            const float e = keyEnvFor (k.note);
             const Rectangle<float> r = k.rect;
-            g.setColour (down ? Colour (0xffe2671f) : Colour (0xff17181b));
+            Colour col (0xff17181b);
+            if (e > 0.0015f)
+            {
+                const Colour lit = lfoColour (0.30f + 0.70f * e);
+                col = col.interpolatedWith (lit, jlimit (0.0f, 0.96f, e * 1.45f));
+            }
+            g.setColour (col);
             g.fillRoundedRectangle (r, 2.0f);
             g.setColour (Colour (0xff050506));
             g.drawRoundedRectangle (r, 2.0f, 1.0f);
-            if (down)
+            if (e > 0.04f)
             {
-                g.setColour (Colour (0xffffa25a));
+                g.setColour (lfoColour (0.68f + 0.32f * e).withAlpha (0.28f + 0.62f * e));
                 g.drawRoundedRectangle (r.reduced (1.2f), 1.4f, 1.0f);
             }
         }
@@ -836,6 +851,43 @@ private:
     std::set<int> held;
     int curNote = -1;
     float keyX0 = 12.0f, keyY0 = 9.0f, keyW = 100.0f, keyH = 100.0f;
+    float env[128] = {};
+    float lfo = 0.0f;
+
+    float keyEnvFor (int note) const
+    {
+        return (note >= 0 && note < 128) ? jlimit (0.0f, 1.0f, proc.uiKeyEnv (note)) : 0.0f;
+    }
+
+    // LFO -1..+1 sweeps the full hue wheel; brightness follows ENV-2 level.
+    Colour lfoColour (float brightness) const
+    {
+        const float hue = 0.5f + 0.5f * jlimit (-1.0f, 1.0f, proc.uiLfo());
+        return Colour::fromHSV (hue, 0.82f, jlimit (0.0f, 1.0f, brightness), 1.0f);
+    }
+
+    void tick()
+    {
+        bool changed = false, any = false;
+        for (int n = 36; n <= 84; ++n)
+        {
+            const float e = proc.uiKeyEnv (n);
+            if (std::abs (e - env[n]) > 0.003f)
+            {
+                env[n] = e;
+                changed = true;
+            }
+            if (env[n] > 0.0015f) any = true;
+        }
+        if (any)
+        {
+            lfo = proc.uiLfo();
+            changed = true;       // hue moves continuously while any key is sounding
+        }
+        if (changed) repaint();
+    }
+
+    void timerCallback() override { tick(); }
 
     static bool isBlackNote (int n)
     {
@@ -1009,7 +1061,7 @@ struct Jp8Editor::Impl
         curDx = kDxVco2;
         addSwitch (ids::vco2Sync, 784.0f, 140.0f, 44.0f);
         addSwitch (ids::vco2LowFreq, 784.0f, 216.0f, 44.0f);
-        addKnob (ids::vco2Range, 860.0f, 198.0f, 48.0f);
+        addKnob (ids::vco2Range, 878.0f, 198.0f, 48.0f);
         addKnob (ids::vco2Fine, 932.0f, 198.0f, 38.0f);
         addKnob (ids::vco2Wave, 990.0f, 198.0f, 36.0f);
         addKnob (ids::sourceMix, 880.0f, 322.0f, 44.0f);
@@ -1202,7 +1254,7 @@ struct Jp8Editor::Impl
         // clean flat logotype
         const Rectangle<float> logoRect (1470.0f, 2.0f, 470.0f, 46.0f);
         g.setColour (Colour (0xfff6f6f3));
-        g.setFont (logoFont (40.0f));
+        g.setFont (logoFont (43.0f));
         g.drawText ("JUPITER-8", logoRect, Justification::centredRight, false);
         drawText (g, "PROGRAMMABLE POLYPHONIC SYNTHESIZER", 1470.0f, 39.0f, 470.0f, 10.0f, brandFont (7.0f, false), Colour (0xff8c8f95), Justification::centredRight);
     }
@@ -1305,14 +1357,14 @@ void paintMainPanel (Graphics& g)
             drawText (g, "OFF", 798.0f, 142.0f, 30.0f, 11.0f, brandFont (7.2f), cText, Justification::centredLeft);
             drawText (g, "ON", 798.0f, 168.0f, 30.0f, 11.0f, brandFont (7.2f), cText, Justification::centredLeft);
 
-            drawText (g, "LOW FREQ", 764.0f, 193.0f, 52.0f, 12.0f, brandFont (8.0f), cText);
-            drawText (g, "NORMAL", 798.0f, 219.0f, 40.0f, 11.0f, brandFont (7.0f), cText, Justification::centredLeft);
-            drawText (g, "LOW", 798.0f, 244.0f, 40.0f, 11.0f, brandFont (7.0f), cText, Justification::centredLeft);
+            drawText (g, "LOW FREQ", 764.0f, 193.0f, 52.0f, 12.0f, brandFont (7.6f), cText);
+            drawText (g, "NORMAL", 798.0f, 220.0f, 32.0f, 11.0f, brandFont (6.2f), cText, Justification::centredLeft);
+            drawText (g, "LOW", 798.0f, 244.0f, 40.0f, 11.0f, brandFont (6.4f), cText, Justification::centredLeft);
 
-            drawTicks (g, 860.0f, 198.0f, 25.0f, 29.0f, 4, Colours::white.withAlpha (0.55f));
+            drawTicks (g, 878.0f, 198.0f, 25.0f, 29.0f, 4, Colours::white.withAlpha (0.55f));
             static const char* const ranges[4] = { "16'", "8'", "4'", "2'" };
-            drawAroundText (g, 860.0f, 198.0f, 39.0f, ranges, 4, 8.0f, cText);
-            drawText (g, "RANGE", 830.0f, 243.0f, 60.0f, 13.0f, brandFont (8.0f), cText);
+            drawAroundText (g, 878.0f, 198.0f, 33.0f, ranges, 4, 8.0f, cText);
+            drawText (g, "RANGE", 848.0f, 243.0f, 58.0f, 13.0f, brandFont (8.0f), cText);
 
             drawTicks (g, 932.0f, 198.0f, 20.0f, 24.0f, 9, Colours::white.withAlpha (0.5f));
             drawText (g, "-", 902.0f, 214.0f, 16.0f, 12.0f, brandFont (9.0f), cDim);

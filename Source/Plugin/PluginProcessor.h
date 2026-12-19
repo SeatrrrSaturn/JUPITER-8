@@ -45,6 +45,8 @@ public:
     bool isPatchUser (int idx) const { return userPatch[(size_t) idx]; }
     jp8::Engine& getEngine() { return engine; }
     float uiVoiceLed (int i) const { return engine.voiceLed (i); }
+    float uiKeyEnv (int note) const { return engine.keyEnvValue (note); }
+    float uiLfo() const { return engine.lfoMeterValue(); }
 
     void uiNoteOn (int note);
     void uiNoteOff (int note);

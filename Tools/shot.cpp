@@ -51,5 +51,24 @@ int main (int argc, char** argv)
     }
     std::cout << "editor 2 destroyed" << std::endl;
 
+    // third shot: notes sounding -> keyboard LEDs lit by ENV-2, hue by LFO
+    proc.loadPatch (0); // A1 JP BRASS
+    proc.uiNoteOn (48); proc.uiNoteOn (55); proc.uiNoteOn (60);
+    {
+        juce::AudioBuffer<float> audio (2, 512);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 30; ++i) { audio.clear(); proc.processBlock (audio, midi); }
+        proc.uiNoteOn (67);
+        for (int i = 0; i < 4; ++i) { audio.clear(); proc.processBlock (audio, midi); }
+    }
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        ed->setSize (1960, 780);
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto f = dir.getChildFile ("jp8_ui_keys.png");
+        std::cout << "snapshot3 " << (savePng (img, f) ? "ok" : "FAILED") << " " << f.getFullPathName() << std::endl;
+    }
+    proc.uiAllNotesOff();
+
     return 0;
 }

@@ -19,6 +19,88 @@ namespace jp8
     // VCO range offsets in semitones: 16', 8', 4', 2'
     static const float kRangeSemi[4] = { -12.0f, 0.0f, 12.0f, 24.0f };
 
+    // -----------------------------------------------------------------------
+    // Component values read off the Roland JP-8 Service Notes (2nd ed.)
+    // Module Board OPH124 schematic:
+    //   sheet 15 (p.15 scan): VCO-1 (IC2 3046) / VCO-2 (IC10 3046)
+    //   sheet 16 (p.16 scan): HPF (26A/TR19A), VCF (IC27A IR3109),
+    //                         VCA (TL458 28A/29A, TR25A/TR26A), ENV (IR3R01)
+    // The DSP uses these as physical constants for time constants, pole
+    // frequencies, integrator scaling and gain ratios.
+    // -----------------------------------------------------------------------
+    namespace comp
+    {
+        constexpr float kPi = 3.14159265358979323846f;
+
+        // --- VCO-1 / VCO-2 (3046 expo pair, timing caps & compensation) ---
+        constexpr float vcoC4  = 1.0e-9f;      // C4A  .001 uF  VCO-1 integrator
+        constexpr float vcoC6  = 1000.0e-12f;  // C6A  1000 pF  VCO-1 compensation
+        constexpr float vcoC7  = 10.0e-12f;    // C7A  10 pF    HF trim
+        constexpr float vcoC8  = 15.0e-12f;    // C8A  15 pF    HF trim
+        constexpr float vcoC21 = 1.0e-9f;      // C21A .001 uF  VCO-2 integrator
+        constexpr float vcoC23 = 1000.0e-12f;  // C23A 1000 pF  VCO-2 compensation
+        constexpr float vcoC24 = 10.0e-12f;    // C24A 10 pF    HF trim
+        constexpr float vcoC25 = 15.0e-12f;    // C25A 15 pF    HF trim
+        constexpr float vcoR18 = 1.8e3f;       // R18A 1.8 k    expo servo feedback
+        constexpr float vcoR9  = 470.0e3f;     // R9A  470 k    VCO-1 summing
+        // integrator scaling C6A/C4A and C23A/C21A (= 1.0 from the schematic)
+        constexpr float vcoCoreScale1 = vcoC6 / vcoC4;
+        constexpr float vcoCoreScale2 = vcoC23 / vcoC21;
+        constexpr float vcoHfTrim1 = (vcoC7 + vcoC8) / vcoC6;   // 25/1000
+        constexpr float vcoHfTrim2 = (vcoC24 + vcoC25) / vcoC23;
+
+        // --- VCF: IC27A IR3109 4-pole OTA-C ladder ---
+        constexpr float vcfC47 = 2400.0e-12f;  // C47A/C48A/C50A/C49A 2400 pF x4
+        constexpr float vcfR68 = 68.0e3f;      // R146A/R147A/R149A/R150A/R151A/R153A/R154A/R152A/R148A/R155A 68 k
+        constexpr float vcfR560 = 560.0f;      // R139A/R140A/R142A/R143A/R152A/R155A 560 R
+        constexpr float vcfC46 = 0.1e-6f;      // C46A .1 uF input coupling
+        constexpr float vcfR145 = 150.0f;      // R145A 150 R input
+        constexpr float vcfR144 = 33.0e3f;     // R144A 33 k
+        // RC unit pole of one ladder stage: 1 / (2*pi*68k*2400pF) = 975.3 Hz
+        inline constexpr float vcfUnitHz ()
+        {
+            return 1.0f / (2.0f * kPi * vcfR68 * vcfC47);
+        }
+        // 68k / 560R input divider of each OTA stage: 560 / 68560 = 0.00817
+        constexpr float vcfInputDiv = vcfR560 / (vcfR68 + vcfR560);
+
+        // --- HPF: opamp 26A + TR19A JFET, VR10 CUT OFF ---
+        constexpr float hpfC42  = 22.0e-9f;    // C42A .022 uF timing capacitor
+        constexpr float hpfC43  = 10.0e-12f;   // C43A 10 pF feedback compensation
+        constexpr float hpfC45  = 680.0e-12f;  // C45A 680 pF
+        constexpr float hpfR130 = 100.0e3f;    // R130A 100 k input
+        constexpr float hpfR141 = 150.0e3f;    // R141A 150 k feedback
+        constexpr float hpfR144 = 33.0e3f;     // R144A 33 k
+        constexpr float hpfVR10 = 10.0e3f;     // VR10 10 kB CUT OFF
+
+        // --- ENV: IR3R01 (IC39A ENV-1 / IC36A ENV-2) ---
+        constexpr float envC58  = 3.3e-9f;     // C58A .0033 uF
+        constexpr float envC59  = 68.0e-9f;    // C59A .068 uF
+        constexpr float envC57  = 47.0e-12f;   // C57A 47 pF
+        constexpr float envR212 = 82.0e3f;     // R212A 82 k   A timing
+        constexpr float envR213 = 150.0e3f;    // R213A 150 k  D timing
+        constexpr float envR214 = 150.0e3f;    // R214A 150 k  R timing
+        constexpr float envR215 = 4.7e3f;      // R215A 4.7 k
+        constexpr float envR216 = 1.2e3f;      // R216A 1.2 k
+        constexpr float envR217 = 390.0e3f;    // R217A 390 k
+        constexpr float envR218 = 1.5e6f;      // R218A 1.5 M
+        constexpr float envR204 = 100.0e3f;    // R204A 100 k
+        constexpr float envR210 = 10.0e3f;     // R210A 10 k
+        // RC charge factor: ln(1.15 / (1.15 - 1.0)) = ln(7.6667) = 2.037
+        constexpr float envCharge = 2.037f;
+
+        // --- VCA: TL458 28A/29A, TR25A/TR26A, VR17 BAL / VR18 LEVEL ---
+        constexpr float vcaR161 = 100.0e3f;    // R161A 100 k input
+        constexpr float vcaR162 = 470.0f;      // R162A 470 R
+        constexpr float vcaR164 = 4.7e6f;      // R164A 4.7 M balance
+        constexpr float vcaR165 = 100.0e3f;    // R165A 100 k feedback
+        constexpr float vcaC53  = 15.0e-12f;   // C53A 15 pF feedback compensation
+        constexpr float vcaR166 = 2.2e3f;      // R166A 2.2 k output
+        constexpr float vcaVR17 = 100.0e3f;    // VR17A 100 kB VCA BAL
+        constexpr float vcaVR18 = 47.0e3f;     // VR18A 47 kB LEVEL (linear taper)
+        constexpr float vcaRatio = vcaR165 / vcaR161;   // 100k/100k = 1.0
+    }
+
     struct Params
     {
         // system
@@ -138,14 +220,43 @@ namespace jp8
         static constexpr const char* env2Kbd = "env2Kbd";
     }
 
-    // ---- mapping helpers (normalized 0..1 -> physical) ----
-    inline float mapAttack (float x)  { return 0.001f * std::pow (5000.0f, x); }   // 1 ms .. 5 s
-    inline float mapDecay  (float x)  { return 0.001f * std::pow (10000.0f, x); }  // 1 ms .. 10 s
-    inline float mapRelease(float x)  { return 0.001f * std::pow (10000.0f, x); }
+    // ---- mapping helpers (normalized 0..1 -> physical, schematic RC based) ----
+    // ENV: timing capacitors C58A 3.3 nF with R212A 82 k (A), R213A/R214A 150 k (D/R).
+    // Attack: RC charge from 0 to comparator threshold 1.0 on a 1.15 target.
+    inline float mapAttack (float x)
+    {
+        const float t0 = comp::envCharge * comp::envR212 * comp::envC58;  // 0.55 ms
+        return t0 * std::pow (5.0f / t0, x);                              // .. 5 s
+    }
+    inline float mapDecay (float x)
+    {
+        const float t0 = comp::envCharge * comp::envR213 * comp::envC58;  // 1.01 ms
+        return t0 * std::pow (10.0f / t0, x);                             // .. 10 s
+    }
+    inline float mapRelease (float x)
+    {
+        const float t0 = comp::envCharge * comp::envR214 * comp::envC58;  // 1.01 ms
+        return t0 * std::pow (10.0f / t0, x);
+    }
     inline float mapPorta  (float x)  { return x * x * 4.0f; }                     // 0 .. 4 s
     inline float mapLfoRate(float hz) { return hz; }
-    inline float mapCutoffHz (float x) { return 20.0f * std::pow (1000.0f, x); }   // 20 Hz .. 20 kHz
-    inline float mapHpfHz (float x)   { return 10.0f * std::pow (200.0f, x); }     // 10 Hz .. 2 kHz
+
+    // VCF: knob spans 48 RC units below / 21 RC units above the 68k*2400pF
+    // unity pole (975.3 Hz), i.e. 20.3 Hz .. 20.48 kHz.
+    inline float mapCutoffHz (float x)
+    {
+        const float unit = comp::vcfUnitHz ();
+        const float lo = unit / 48.0f;
+        const float hi = unit * 21.0f;
+        return lo * std::pow (hi / lo, x);
+    }
+
+    // HPF: VR10 10 kB in series with R130A 100 k charging C42A .022 uF.
+    inline float mapHpfHz (float x)
+    {
+        const float r = comp::hpfR130 - (comp::hpfR130 - comp::hpfVR10) * x; // 100k .. 10k
+        return 1.0f / (2.0f * comp::kPi * r * comp::hpfC42);                  // 72.3 .. 723 Hz
+    }
 
     // Factory presets -----------------------------------------------------------
     struct Patch

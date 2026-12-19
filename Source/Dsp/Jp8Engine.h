@@ -103,6 +103,12 @@ namespace jp8
 
         float voiceLed (int i) const { return leds[i].load (std::memory_order_relaxed); }
         float lfoOutValue() const { return lfoOut; }
+        // UI meter snapshots written once per process() block (lock-free).
+        float keyEnvValue (int note) const
+        {
+            return (note >= 0 && note < 128) ? keyEnv[note].load (std::memory_order_relaxed) : 0.0f;
+        }
+        float lfoMeterValue() const { return lfoMeter.load (std::memory_order_relaxed); }
 
     private:
         void smoothParams (float k);
@@ -123,6 +129,8 @@ namespace jp8
         Params tgt, cur;
         Voice voices[kNumVoices];
         std::atomic<float> leds[kNumVoices];
+        std::atomic<float> keyEnv[128];      // per-MIDI-note ENV-2 level for keyboard LEDs
+        std::atomic<float> lfoMeter { 0.0f };// -1..1 LFO for keyboard hue
 
         // modulation
         float lfoPhase = 0.0f, lfoOut = 0.0f, lfoRaw = 0.0f, lfoDelayT = 0.0f;
