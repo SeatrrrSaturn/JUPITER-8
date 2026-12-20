@@ -52,8 +52,7 @@ target_link_libraries(Jp8Plugin PRIVATE
     juce::juce_audio_processors
     juce::juce_gui_basics
     PUBLIC
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags)
+    juce::juce_recommended_config_flags)
 
 if(TARGET juceaide)
     add_dependencies(Jp8Plugin juceaide)

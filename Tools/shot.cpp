@@ -30,7 +30,7 @@ int main (int argc, char** argv)
 
     {
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        ed->setSize (1960, 780);
+        ed->setSize (1960, 860);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         auto f = dir.getChildFile ("jp8_ui.png");
         std::cout << "snapshot " << (savePng (img, f) ? "ok" : "FAILED") << " " << f.getFullPathName() << std::endl;
@@ -43,7 +43,7 @@ int main (int argc, char** argv)
     std::cout << "patch loaded" << std::endl;
     {
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        ed->setSize (1960, 780);
+        ed->setSize (1960, 860);
         std::cout << "editor 2 created" << std::endl;
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         auto f = dir.getChildFile ("jp8_ui_h1.png");
@@ -63,7 +63,7 @@ int main (int argc, char** argv)
     }
     {
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        ed->setSize (1960, 780);
+        ed->setSize (1960, 860);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
         auto f = dir.getChildFile ("jp8_ui_keys.png");
         std::cout << "snapshot3 " << (savePng (img, f) ? "ok" : "FAILED") << " " << f.getFullPathName() << std::endl;
