@@ -14,10 +14,13 @@ Designed and developed by **Seater Saturn**.
 - Assign modes: SOLO, UNISON, POLY-1, POLY-2; key hold and portamento
 - Arpeggiator with 4 range caps and 4 modes (UP, DOWN, U/D, RND)
 - 64 original Roland Jupiter-8 factory patches (banks 1-8, 11-88), with names and control positions from the Factory Patch Sheets
-- Hardware-style Jupiter-8 editor (1960 x 860, resizable): charcoal textured panel, silver-cap knurled knobs, matte orange levers, raised key caps, warm ivory keybed, 6.35 mm output jacks
-- Signal-flow layout: MASTER -> LFO -> VCO MODULATOR -> VCO-1 -> VCO-2 -> HPF -> VCF -> VCA -> ENV-1 / ENV-2; range / slope / routing use original-style discrete levers; ADSR use four independent knobs
-- Original arpeggio keycap colour sequence (yellow to dark wine) on a single row of eight raised buttons, with state shown by small LEDs; A-H bank and 1-8 program caps share dark keycaps with small LEDs
-- On-screen keyboard lights from the MIDI input: brightness follows ENV-2 level and colour hue is driven by the LFO
+- Hardware-style Jupiter-8 editor (1960 x 900, resizable) with the original three-part architecture: a wide upper audio/modulation module matrix, a strong independent middle control strip, and the keybed with its left-hand performance block
+- Upper matrix follows the original signal flow: MASTER -> LFO -> VCO MODULATOR -> VCO-1 -> VCO-2 -> HPF -> VCF -> VCA -> ENV-1 / ENV-2, using small silkscreen labels next to each control, spun silver-cap knurled knobs, and graphite multi-position paddle levers with detent ticks
+- VCO-1 / VCO-2 use dedicated 16' / 8' / 4' / 2' range levers, waveform levers with wave symbols, VCO-2 Fine Tune knob, Sync and Low Freq levers, Source Mix knob; VCO MODULATOR has LFO / ENV knobs, routing levers, PWM and Cross Mod
+- VCF is built around IR3109-style hierarchy: large Cutoff, Resonance, mid-size Env Amount, aux LFO Mod / KYBD knobs and discrete Slope (24 / 12 dB) and Env select levers; VCA level and both ADSR envelopes use four independent knobs each, with separate KBD Follow / Polarity levers
+- Middle control strip concentrates the colour keycaps: ARPEGGIO range (yellow to deep orange) and mode (orange-red to dark wine) keys plus Rate knob; ASSIGN MODE (cream SOLO / UNISON / POLY-1 / POLY-2, HOLD, PORTA) and Portamento Time knob; PATCH MEMORY red 7-segment display, MANUAL / WRITE, 1-8 program caps and A-H yellow-to-orange bank caps; VOICE block with 8 red LEDs, patch name, level meter, PHONES / MAIN OUT 6.35 mm jacks and pilot light
+- Keyboard-left performance block: four LFO modulation mini faders (VCO / VCF / VCA / PWM, linked to the same parameters as the upper knobs), Portamento Time knob + ON lever, and rubberised BEND / MOD levers
+- On-screen keyboard uses warm ivory naturals and deep brown-black sharps; notes light from MIDI input with brightness following ENV-2 level and hue driven by the LFO
 - Full parameter state / patch persistence via VST3 state
 
 ## Build (Windows)
